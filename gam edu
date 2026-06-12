@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Game Edukasi Sistem Komputer</title>
+    
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Phosphor Icons CDN (Sebagai pengganti Lucide untuk versi HTML) -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <!-- Custom Animations CSS -->
+    <style>
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            50% { transform: translateX(5px); }
+            75% { transform: translateX(-5px); }
+        }
+        .animate-shake {
+            animation: shake 0.4s ease-in-out;
+        }
+        @keyframes blob {
+            0% { transform: translate(0px, 0px) scale(1); }
+            33% { transform: translate(30px, -50px) scale(1.1); }
+            66% { transform: translate(-20px, 20px) scale(0.9); }
+            100% { transform: translate(0px, 0px) scale(1); }
+        }
+        .animate-blob {
+            animation: blob 7s infinite;
+        }
+        .animation-delay-2000 {
+            animation-delay: 2s;
+        }
+        .animation-delay-4000 {
+            animation-delay: 4s;
+        }
+        
+        /* Transisi halus saat ganti soal */
+        .fade-in {
+            animation: fadeIn 0.3s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-slate-100 flex items-center justify-center p-4 font-sans bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-blue-100 via-slate-100 to-purple-100 overflow-x-hidden">
+
+    <!-- Background Decorations -->
+    <div class="fixed top-10 left-10 w-64 h-64 bg-purple-300 rounded-full mix-blend-multiply filter blur-3xl opacity-30 animate-blob pointer-events-none"></div>
+    <div class="fixed top-10 right-10 w-64 h-64 bg-yellow-300 rounded-full mix-blend-multiply filter blur-3xl opacity-30 animate-blob animation-delay-2000 pointer-events-none"></div>
+    <div class="fixed bottom-10 left-20 w-64 h-64 bg-pink-300 rounded-full mix-blend-multiply filter blur-3xl opacity-30 animate-blob animation-delay-4000 pointer-events-none"></div>
+
+    <!-- Main Application Container -->
+    <div id="app" class="relative z-10 w-full fade-in"></div>
+
+    <script>
+        // --- DATA PERMAINAN ---
+        const QUIZ_QUESTIONS = [
+            {
+                question: "Komponen fisik pada komputer yang dapat dilihat, disentuh, dan dipindahkan disebut...",
+                options: ["Software", "Hardware", "Brainware", "Malware"],
+                answer: "Hardware"
+            },
+            {
+                question: "Sistem Operasi (seperti Windows, macOS, Linux) termasuk ke dalam kategori...",
+                options: ["Perangkat Keras", "Perangkat Lunak Aplikasi", "Perangkat Lunak Sistem", "Pengguna"],
+                answer: "Perangkat Lunak Sistem"
+            },
+            {
+                question: "Manakah di bawah ini yang BUKAN merupakan perangkat masukan (Input Device)?",
+                options: ["Keyboard", "Mouse", "Scanner", "Proyektor"],
+                answer: "Proyektor"
+            },
+            {
+                question: "Komponen yang berfungsi sebagai 'otak' komputer untuk memproses data adalah...",
+                options: ["RAM", "Hard Disk", "CPU (Processor)", "Motherboard"],
+                answer: "CPU (Processor)"
+            },
+            {
+                question: "Penyimpanan data yang bersifat sementara (volatile) dan isinya akan hilang saat komputer dimatikan adalah...",
+                options: ["ROM", "Flashdisk", "RAM", "Hard Drive"],
+                answer: "RAM"
+            },
+            {
+                question: "Orang yang membuat, mengelola, atau menggunakan sistem komputer disebut...",
+                options: ["Programmer", "Brainware", "Hardware", "Administrator"],
+                answer: "Brainware"
+            },
+            {
+                question: "Program aplikasi yang dirancang khusus untuk menjelajahi internet disebut...",
+                options: ["Word Processor", "Web Browser", "Spreadsheet", "Antivirus"],
+                answer: "Web Browser"
+            }
+        ];
+
+        const CATEGORY_ITEMS = [
+            { name: "Keyboard", category: "Input", icon: "ph-keyboard" },
+            { name: "Monitor", category: "Output", icon: "ph-monitor" },
+            { name: "Processor (CPU)", category: "Proses", icon: "ph-cpu" },
+            { name: "Hard Disk / SSD", category: "Penyimpanan", icon: "ph-hard-drives" },
+            { name: "Mouse", category: "Input", icon: "ph-mouse" },
+            { name: "Printer", category: "Output", icon: "ph-printer" },
+            { name: "RAM", category: "Proses", icon: "ph-memory" },
+            { name: "Flashdisk", category: "Penyimpanan", icon: "ph-usb" },
+            { name: "Scanner", category: "Input", icon: "ph-scanner" },
+            { name: "Speaker", category: "Output", icon: "ph-speaker-hifi" }
+        ];
+
+        const CATEGORIES = ["Input", "Proses", "Output", "Penyimpanan"];
+
+        // --- GLOBAL STATE ---
+        let gameState = 'menu'; // menu, quiz, category, result
+        let gameMode = '';
+        let score = 0;
+        let currentIndex = 0;
+        let timeLeft = 15;
+        let feedback = null; // 'correct', 'wrong', null
+        let shuffledItems = [];
+        let timerInterval = null;
+
+        // --- LOGIC FUNCTIONS ---
+        function startGame(mode) {
+            gameMode = mode;
+            score = 0;
+            currentIndex = 0;
+            feedback = null;
+            timeLeft = mode === 'quiz' ? 15 : 10;
+            
+            if (mode === 'category') {
+                shuffledItems = [...CATEGORY_ITEMS].sort(() => 0.5 - Math.random());
+            }
+            
+            gameState = mode;
+            render();
+            startTimer();
+        }
+
+        function startTimer() {
+            clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                if (timeLeft > 0 && feedback === null) {
+                    timeLeft--;
+                    const timerEl = document.getElementById('timer-display');
+                    if (timerEl) timerEl.innerText = timeLeft + 's';
+                    
+                    if (timeLeft === 0) {
+                        handleTimeout();
+                    }
+                }
+            }, 1000);
+        }
+
+        function handleTimeout() {
+            feedback = 'wrong';
+            render(); // Render UI dengan warna redup
+            setTimeout(() => goToNext(), 1500);
+        }
+
+        function handleQuizAnswer(optionIndex) {
+            if (feedback !== null) return; // Cegah klik ganda
+            
+            const q = QUIZ_QUESTIONS[currentIndex];
+            const selectedOption = q.options[optionIndex];
+            const isCorrect = selectedOption === q.answer;
+            
+            processAnswer(isCorrect);
+        }
+
+        function handleCategoryAnswer(cat) {
+            if (feedback !== null) return;
+            
+            const isCorrect = cat === shuffledItems[currentIndex].category;
+            processAnswer(isCorrect);
+        }
+
+        function processAnswer(isCorrect) {
+            if (isCorrect) {
+                score += 10 + Math.floor(timeLeft / 2); // Bonus skor
+                feedback = 'correct';
+            } else {
+                feedback = 'wrong';
+            }
+            render(); // Render efek jawaban
+
+            setTimeout(() => goToNext(), 1500);
+        }
+
+        function goToNext() {
+            const isEnd = gameMode === 'quiz' 
+                ? currentIndex >= QUIZ_QUESTIONS.length - 1
+                : currentIndex >= shuffledItems.length - 1;
+
+            if (isEnd) {
+                gameState = 'result';
+                clearInterval(timerInterval);
+            } else {
+                currentIndex++;
+                timeLeft = gameMode === 'quiz' ? 15 : 10;
+                feedback = null;
+            }
+            render();
+        }
+
+        function goHome() {
+            gameState = 'menu';
+            clearInterval(timerInterval);
+            render();
+        }
+
+        // --- RENDER FUNCTIONS ---
+        function render() {
+            const app = document.getElementById('app');
+            
+            if (gameState === 'menu') app.innerHTML = getMenuHTML();
+            else if (gameState === 'quiz') app.innerHTML = getQuizHTML();
+            else if (gameState === 'category') app.innerHTML = getCategoryHTML();
+            else if (gameState === 'result') app.innerHTML = getResultHTML();
+            
+            // Re-tambah class fade-in untuk efek transisi
+            app.classList.remove('fade-in');
+            void app.offsetWidth; // Trigger reflow
+            app.classList.add('fade-in');
+        }
+
+        function getMenuHTML() {
+            return `
+            <div class="flex flex-col items-center justify-center space-y-8 w-full max-w-2xl mx-auto p-6 bg-white/90 backdrop-blur-sm rounded-3xl shadow-2xl border-4 border-indigo-100">
+                <div class="text-center space-y-4">
+                    <div class="flex justify-center mb-4">
+                        <div class="p-4 bg-indigo-500 rounded-full shadow-lg shadow-indigo-500/30 animate-bounce">
+                            <i class="ph-fill ph-monitor text-6xl text-white"></i>
+                        </div>
+                    </div>
+                    <h1 class="text-4xl md:text-5xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-purple-600 pb-2">
+                        Sistem Komputer
+                    </h1>
+                    <p class="text-lg text-slate-600 font-medium">Petualangan Belajar Informatika SMA Kelas 10</p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 w-full mt-8">
+                    <button onclick="startGame('quiz')" class="group relative flex flex-col items-center p-8 bg-gradient-to-br from-blue-50 to-indigo-50 border-2 border-indigo-200 rounded-2xl hover:bg-indigo-500 hover:border-indigo-500 hover:shadow-xl transition-all duration-300">
+                        <i class="ph ph-book-open text-5xl text-indigo-500 group-hover:text-white mb-4 transition-colors"></i>
+                        <h2 class="text-xl font-bold text-slate-800 group-hover:text-white mb-2 transition-colors">Kuis Cerdas</h2>
+                        <p class="text-sm text-center text-slate-500 group-hover:text-indigo-100 transition-colors">Uji pengetahuanmu tentang Hardware, Software, dan Brainware.</p>
+                    </button>
+
+                    <button onclick="startGame('category')" class="group relative flex flex-col items-center p-8 bg-gradient-to-br from-purple-50 to-pink-50 border-2 border-purple-200 rounded-2xl hover:bg-purple-500 hover:border-purple-500 hover:shadow-xl transition-all duration-300">
+                        <i class="ph ph-game-controller text-5xl text-purple-500 group-hover:text-white mb-4 transition-colors"></i>
+                        <h2 class="text-xl font-bold text-slate-800 group-hover:text-white mb-2 transition-colors">Sortir Perangkat</h2>
+                        <p class="text-sm text-center text-slate-500 group-hover:text-purple-100 transition-colors">Kelompokkan alat ke Input, Output, Proses, atau Penyimpanan.</p>
+                    </button>
+                </div>
+            </div>
+            `;
+        }
+
+        function getQuizHTML() {
+            const q = QUIZ_QUESTIONS[currentIndex];
+            
+            let optionsHTML = q.options.map((opt, i) => {
+                let btnColor = "bg-slate-50 hover:bg-indigo-50 border-slate-200 hover:border-indigo-300 text-slate-700";
+                let iconHTML = '';
+                
+                if (feedback !== null) {
+                    if (opt === q.answer) {
+                        btnColor = "bg-green-500 text-white border-green-600 shadow-lg shadow-green-500/40";
+                        iconHTML = '<i class="ph-bold ph-check-circle text-2xl text-white animate-bounce"></i>';
+                    } else if (feedback === 'wrong') {
+                        btnColor = "bg-slate-100 text-slate-400 border-slate-200 opacity-50";
+                    }
+                }
+
+                return `
+                <button ${feedback !== null ? 'disabled' : ''} onclick="handleQuizAnswer(${i})" class="p-4 rounded-xl border-2 text-lg font-semibold transition-all duration-200 text-left flex items-center justify-between group ${btnColor}">
+                    <span>${opt}</span>
+                    ${iconHTML}
+                </button>
+                `;
+            }).join('');
+
+            let overlayHTML = '';
+            if (feedback === 'correct') {
+                overlayHTML = `
+                <div class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 flex flex-col items-center animate-bounce pointer-events-none">
+                    <div class="bg-green-500 rounded-full p-4 shadow-2xl">
+                        <i class="ph-bold ph-check-circle text-6xl text-white"></i>
+                    </div>
+                </div>`;
+            } else if (feedback === 'wrong') {
+                overlayHTML = `
+                <div class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 flex flex-col items-center animate-bounce pointer-events-none">
+                    <div class="bg-red-500 rounded-full p-4 shadow-2xl">
+                        <i class="ph-bold ph-x-circle text-6xl text-white"></i>
+                    </div>
+                </div>`;
+            }
+
+            return `
+            <div class="w-full max-w-3xl mx-auto p-6 bg-white rounded-3xl shadow-xl border border-slate-100 relative">
+                <div class="flex justify-between items-center mb-6 pb-4 border-b border-slate-100">
+                    <div class="flex items-center space-x-2 text-indigo-600 font-bold">
+                        <span class="bg-indigo-100 px-3 py-1 rounded-full text-sm">
+                            Soal ${currentIndex + 1} / ${QUIZ_QUESTIONS.length}
+                        </span>
+                    </div>
+                    <div class="flex items-center space-x-4">
+                        <div class="flex items-center text-orange-500 font-bold bg-orange-50 px-3 py-1 rounded-full">
+                            <i class="ph-bold ph-clock mr-2 text-lg"></i>
+                            <span id="timer-display">${timeLeft}s</span>
+                        </div>
+                        <div class="text-xl font-black text-slate-800">
+                            Skor: <span class="text-indigo-600">${score}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="py-8 min-h-[200px] flex items-center justify-center">
+                    <h2 class="text-2xl md:text-3xl font-bold text-slate-800 text-center leading-relaxed">
+                        ${q.question}
+                    </h2>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-8">
+                    ${optionsHTML}
+                </div>
+                ${overlayHTML}
+            </div>
+            `;
+        }
+
+        function getCategoryHTML() {
+            const item = shuffledItems[currentIndex];
+            
+            let categoriesHTML = CATEGORIES.map((cat) => {
+                let btnColor = "bg-white border-slate-200 hover:border-purple-400 hover:bg-purple-50 text-slate-700";
+                
+                if (feedback !== null) {
+                    if (cat === item.category) {
+                        btnColor = "bg-green-500 border-green-600 text-white shadow-lg";
+                    } else {
+                        btnColor = "bg-slate-50 border-slate-100 text-slate-400";
+                    }
+                }
+
+                return `
+                <button ${feedback !== null ? 'disabled' : ''} onclick="handleCategoryAnswer('${cat}')" class="p-4 rounded-xl border-2 font-bold text-lg transition-all duration-200 transform hover:-translate-y-1 ${btnColor}">
+                    ${cat}
+                </button>
+                `;
+            }).join('');
+
+            let iconClass = "text-slate-700";
+            let boxClass = "";
+            let overlayHTML = '';
+
+            if (feedback === 'correct') {
+                iconClass = "text-green-500";
+                boxClass = "scale-110 bg-green-100";
+                overlayHTML = `
+                <div class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 pointer-events-none">
+                    <i class="ph-fill ph-check-circle text-8xl text-green-500 opacity-80"></i>
+                </div>`;
+            } else if (feedback === 'wrong') {
+                iconClass = "text-red-500";
+                boxClass = "animate-shake bg-red-100";
+                overlayHTML = `
+                <div class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 pointer-events-none">
+                    <i class="ph-fill ph-x-circle text-8xl text-red-500 opacity-80"></i>
+                </div>`;
+            }
+
+            return `
+            <div class="w-full max-w-3xl mx-auto p-6 bg-white rounded-3xl shadow-xl border border-slate-100 text-center relative overflow-hidden">
+                <div class="flex justify-between items-center mb-8">
+                    <span class="bg-purple-100 text-purple-700 font-bold px-4 py-1 rounded-full text-sm">
+                        Item ${currentIndex + 1} / ${shuffledItems.length}
+                    </span>
+                    <div class="flex items-center space-x-4">
+                        <div class="flex items-center text-orange-500 font-bold bg-orange-50 px-3 py-1 rounded-full">
+                            <i class="ph-bold ph-clock mr-2 text-lg"></i>
+                            <span id="timer-display">${timeLeft}s</span>
+                        </div>
+                        <div class="text-xl font-black text-slate-800">
+                            Skor: <span class="text-purple-600">${score}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mb-12 relative z-10">
+                    <h2 class="text-xl text-slate-500 font-medium mb-8">Termasuk kategori apakah perangkat ini?</h2>
+                    
+                    <div class="mx-auto w-48 h-48 bg-gradient-to-br from-slate-100 to-slate-200 rounded-3xl shadow-inner flex flex-col items-center justify-center transition-transform duration-300 ${boxClass}">
+                        <i class="${item.icon} text-7xl mb-4 ${iconClass}"></i>
+                        <span class="text-2xl font-bold text-slate-800">${item.name}</span>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4 relative z-10">
+                    ${categoriesHTML}
+                </div>
+                
+                ${overlayHTML}
+            </div>
+            `;
+        }
+
+        function getResultHTML() {
+            const totalMaxScore = gameMode === 'quiz' 
+                ? QUIZ_QUESTIONS.length * 17 
+                : CATEGORY_ITEMS.length * 15;
+            
+            const percentage = Math.min(100, Math.round((score / totalMaxScore) * 100 * 1.5));
+            
+            let message = "";
+            if (percentage >= 90) message = "Luar Biasa! Kamu adalah Ahli Komputer!";
+            else if (percentage >= 70) message = "Kerja Bagus! Pengetahuan komputermu solid.";
+            else if (percentage >= 50) message = "Cukup Baik. Ayo pelajari lagi materinya!";
+            else message = "Jangan Menyerah! Teruslah belajar dan berlatih.";
+
+            return `
+            <div class="w-full max-w-md mx-auto p-8 bg-white rounded-3xl shadow-2xl text-center border-t-8 border-indigo-500">
+                <i class="ph-fill ph-trophy text-8xl text-yellow-400 mx-auto mb-6 drop-shadow-md animate-bounce block"></i>
+                <h2 class="text-3xl font-extrabold text-slate-800 mb-2">Permainan Selesai!</h2>
+                <p class="text-lg text-slate-500 mb-8">${message}</p>
+                
+                <div class="bg-slate-50 rounded-2xl p-6 mb-8 border border-slate-100 shadow-inner">
+                    <p class="text-sm text-slate-500 font-semibold uppercase tracking-wider mb-2">Total Skor Anda</p>
+                    <div class="text-6xl font-black text-transparent bg-clip-text bg-gradient-to-r from-indigo-500 to-purple-600">
+                        ${score}
+                    </div>
+                </div>
+
+                <button onclick="goHome()" class="w-full py-4 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-xl flex items-center justify-center space-x-2 transition-colors shadow-lg">
+                    <i class="ph-bold ph-arrow-left text-xl"></i>
+                    <span>Kembali ke Menu Utama</span>
+                </button>
+            </div>
+            `;
+        }
+
+        // Initialize App
+        render();
+
+    </script>
+</body>
+</html>
